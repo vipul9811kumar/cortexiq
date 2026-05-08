@@ -1,3 +1,13 @@
+---
+title: CortexIQ
+emoji: 🧠
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # CortexIQ
 
 **Enterprise Knowledge Intelligence Platform** — self-hosted RAG over your team's documents, with a pluggable inference backend and a clean audit trail.
