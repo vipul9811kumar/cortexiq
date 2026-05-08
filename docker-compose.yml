@@ -1,0 +1,35 @@
+services:
+  cortexiq:
+    build: .
+    ports:
+      - "8000:7860"
+    env_file: .env
+    environment:
+      - PORT=7860
+      - CHROMA_PATH=/app/data/chroma
+    volumes:
+      - ./data:/app/data
+      - ./docs:/app/docs
+    depends_on: []
+
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=7d"
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/cortexiq.json
+    volumes:
+      - ./grafana:/var/lib/grafana/dashboards
+      - ./grafana/provisioning:/etc/grafana/provisioning

@@ -1,0 +1,84 @@
+{
+  "title": "CortexIQ — Inference Observability",
+  "uid": "cortexiq-main",
+  "schemaVersion": 36,
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Time to First Token (p50 / p95)",
+      "type": "timeseries",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, rate(cortexiq_ttft_seconds_bucket[5m]))",
+          "legendFormat": "p50"
+        },
+        {
+          "expr": "histogram_quantile(0.95, rate(cortexiq_ttft_seconds_bucket[5m]))",
+          "legendFormat": "p95"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Tokens / Second (p50 / p95)",
+      "type": "timeseries",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, rate(cortexiq_tokens_per_second_bucket[5m]))",
+          "legendFormat": "p50"
+        },
+        {
+          "expr": "histogram_quantile(0.95, rate(cortexiq_tokens_per_second_bucket[5m]))",
+          "legendFormat": "p95"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Request Rate",
+      "type": "timeseries",
+      "gridPos": {"x": 0, "y": 8, "w": 8, "h": 7},
+      "targets": [
+        {
+          "expr": "rate(http_requests_total{handler=\"/chat\"}[1m])",
+          "legendFormat": "req/s"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Embed Latency (p95)",
+      "type": "timeseries",
+      "gridPos": {"x": 8, "y": 8, "w": 8, "h": 7},
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, rate(cortexiq_embed_seconds_bucket[5m]))",
+          "legendFormat": "p95 embed ms"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Chunks Indexed",
+      "type": "stat",
+      "gridPos": {"x": 16, "y": 8, "w": 4, "h": 7},
+      "targets": [
+        {"expr": "cortexiq_chunks_indexed_total", "legendFormat": "chunks"}
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Chat Errors",
+      "type": "stat",
+      "gridPos": {"x": 20, "y": 8, "w": 4, "h": 7},
+      "targets": [
+        {"expr": "cortexiq_chat_errors_total", "legendFormat": "errors"}
+      ],
+      "options": {"colorMode": "background"},
+      "fieldConfig": {"defaults": {"color": {"mode": "thresholds"}, "thresholds": {"steps": [{"color": "green", "value": 0}, {"color": "red", "value": 1}]}}}
+    }
+  ]
+}

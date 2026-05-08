@@ -1,19 +1,19 @@
 """
-Phase 3: FastAPI server — wraps the RAG pipeline in an HTTP API.
+Phase 3 + 5: FastAPI server with Prometheus observability.
 
 Run: uvicorn src.api:app --reload --port 8000
 
 Endpoints:
   POST /chat          stream a RAG answer (SSE)
   POST /ingest        ingest uploaded documents
-  GET  /health        check server + collection status
-  GET  /docs          FastAPI auto-generated docs (great for learning the API shape)
-
-Key concept: Server-Sent Events (SSE) let the browser receive streaming tokens
-over a plain HTTP connection — no WebSocket needed.
+  GET  /health        server + collection status
+  GET  /metrics       Prometheus metrics scrape endpoint
+  GET  /docs          auto-generated OpenAPI docs
 """
 
+import json
 import os
+import time
 import asyncio
 from pathlib import Path
 from dotenv import load_dotenv
@@ -21,11 +21,12 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, HTMLResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import chromadb
 from sentence_transformers import SentenceTransformer
 from groq import AsyncGroq
+from prometheus_fastapi_instrumentator import Instrumentator
+from prometheus_client import Histogram, Counter, Gauge
 
 load_dotenv()
 
@@ -37,12 +38,43 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # tighten this in production
+    allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Load models once at startup — loading per-request would be very slow
+# --- Prometheus custom metrics ---
+# These are the numbers a Grafana dashboard would show in production.
+
+TTFT = Histogram(
+    "cortexiq_ttft_seconds",
+    "Time to first token per chat request",
+    buckets=[0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0],
+)
+TOKENS_PER_SEC = Histogram(
+    "cortexiq_tokens_per_second",
+    "Token generation throughput per chat request",
+    buckets=[10, 25, 50, 100, 200, 500],
+)
+EMBED_SECONDS = Histogram(
+    "cortexiq_embed_seconds",
+    "Query embedding latency",
+    buckets=[0.01, 0.05, 0.1, 0.2, 0.5],
+)
+CHUNKS_INDEXED = Gauge(
+    "cortexiq_chunks_indexed_total",
+    "Total document chunks in the vector store",
+)
+CHAT_ERRORS = Counter(
+    "cortexiq_chat_errors_total",
+    "Total chat requests that resulted in an error",
+)
+
+# Wire up automatic HTTP metrics (request count, latency, status codes per endpoint)
+Instrumentator().instrument(app).expose(app)
+
+# --- Resource singletons ---
+
 _embedder: SentenceTransformer | None = None
 _db_client: chromadb.ClientAPI | None = None
 _collection = None
@@ -55,8 +87,11 @@ def get_resources():
     if _db_client is None:
         _db_client = chromadb.PersistentClient(path=os.environ.get("CHROMA_PATH", "./data/chroma"))
         _collection = _db_client.get_or_create_collection("documind")
+        CHUNKS_INDEXED.set(_collection.count())
     return _embedder, _collection
 
+
+# --- Endpoints ---
 
 class ChatRequest(BaseModel):
     question: str
@@ -66,10 +101,12 @@ class ChatRequest(BaseModel):
 @app.get("/health")
 async def health():
     _, collection = get_resources()
+    count = collection.count()
+    CHUNKS_INDEXED.set(count)
     return {
         "status": "ok",
         "model": os.environ.get("GROQ_MODEL", "llama-3.1-8b-instant"),
-        "chunks_indexed": collection.count(),
+        "chunks_indexed": count,
     }
 
 
@@ -82,11 +119,14 @@ async def chat(req: ChatRequest):
     embedder, collection = get_resources()
 
     if collection.count() == 0:
-        raise HTTPException(status_code=400, detail="No documents ingested yet. POST to /ingest first.")
+        raise HTTPException(status_code=400, detail="No documents ingested yet.")
 
+    # Embed the query and record latency
+    t_embed = time.perf_counter()
     query_embedding = await asyncio.to_thread(
         lambda: embedder.encode([req.question])[0].tolist()
     )
+    EMBED_SECONDS.observe(time.perf_counter() - t_embed)
 
     results = collection.query(
         query_embeddings=[query_embedding],
@@ -113,21 +153,39 @@ async def chat(req: ChatRequest):
     ]
 
     async def event_stream():
-        import json
         client = AsyncGroq(api_key=os.environ["GROQ_API_KEY"])
         unique_sources = list(dict.fromkeys(sources))
         yield f"data: {json.dumps({'sources': unique_sources})}\n\n"
 
-        stream = await client.chat.completions.create(
-            model=os.environ.get("GROQ_MODEL", "llama-3.1-8b-instant"),
-            messages=messages,
-            max_tokens=1024,
-            stream=True,
-        )
-        async for chunk in stream:
-            delta = chunk.choices[0].delta.content
-            if delta:
-                yield f"data: {json.dumps({'token': delta})}\n\n"
+        t_start = time.perf_counter()
+        first_token_time = None
+        token_count = 0
+
+        try:
+            stream = await client.chat.completions.create(
+                model=os.environ.get("GROQ_MODEL", "llama-3.1-8b-instant"),
+                messages=messages,
+                max_tokens=1024,
+                stream=True,
+            )
+            async for chunk in stream:
+                delta = chunk.choices[0].delta.content
+                if delta:
+                    if first_token_time is None:
+                        first_token_time = time.perf_counter()
+                        TTFT.observe(first_token_time - t_start)
+                    token_count += 1
+                    yield f"data: {json.dumps({'token': delta})}\n\n"
+
+        except Exception as e:
+            CHAT_ERRORS.inc()
+            yield f"data: {json.dumps({'error': str(e)})}\n\n"
+            return
+
+        finally:
+            elapsed = time.perf_counter() - t_start
+            if elapsed > 0 and token_count > 0:
+                TOKENS_PER_SEC.observe(token_count / elapsed)
 
         yield "data: [DONE]\n\n"
 
@@ -137,7 +195,8 @@ async def chat(req: ChatRequest):
 @app.post("/ingest")
 async def ingest_files(files: list[UploadFile] = File(...)):
     """Upload and ingest documents into ChromaDB."""
-    from src.ingest import chunk_text
+    from src.ingest import chunk_text, load_text
+    import hashlib
 
     embedder, collection = get_resources()
     upload_dir = Path("./data/uploads")
@@ -152,8 +211,6 @@ async def ingest_files(files: list[UploadFile] = File(...)):
         content = await upload.read()
         dest.write_bytes(content)
 
-        from src.ingest import load_text
-        import hashlib
         text = load_text(dest)
         if not text.strip():
             continue
@@ -171,13 +228,14 @@ async def ingest_files(files: list[UploadFile] = File(...)):
         collection.upsert(ids=ids, embeddings=embeddings, documents=texts, metadatas=metadatas)
         ingested.append({"file": upload.filename, "chunks": len(chunks)})
 
-    return {"ingested": ingested, "total_chunks": collection.count()}
+    total = collection.count()
+    CHUNKS_INDEXED.set(total)
+    return {"ingested": ingested, "total_chunks": total}
 
 
-# Serve the frontend at /
 @app.get("/", response_class=HTMLResponse)
 async def root():
     frontend = Path("frontend/index.html")
     if frontend.exists():
         return HTMLResponse(frontend.read_text())
-    return HTMLResponse("<h1>DocuMind API running. Frontend not found.</h1>")
+    return HTMLResponse("<h1>CortexIQ API running. Frontend not found.</h1>")
