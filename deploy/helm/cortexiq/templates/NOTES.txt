@@ -1,0 +1,55 @@
+CortexIQ Enterprise ({{ .Chart.AppVersion }}) has been deployed as release "{{ .Release.Name }}".
+
+Provider configuration (spec section 4 — the cloud-neutral seam):
+  embedder:     {{ .Values.providers.embedder }}
+  vectorStore:  {{ .Values.providers.vectorStore }}
+  inference:    {{ .Values.providers.inference }}
+  identity:     {{ .Values.providers.identity }}
+{{- if and (eq .Values.providers.vectorStore "chroma") (gt (int .Values.replicaCount) 1) }}
+
+*** WARNING ***
+providers.vectorStore=chroma with replicaCount > 1. Chroma is a local-disk
+store — each replica gets its own PVC and a DIVERGENT vector store, not a
+shared one. Switch providers.vectorStore to pgvector, qdrant, or milvus
+before running more than one replica or enabling autoscaling.
+{{- end }}
+{{- if .Values.autoscaling.enabled }}
+{{- if eq .Values.providers.vectorStore "chroma" }}
+
+*** WARNING ***
+autoscaling.enabled=true with providers.vectorStore=chroma — same issue as
+above. Autoscaling will create additional replicas each with their own
+disconnected vector store.
+{{- end }}
+{{- end }}
+{{- if eq .Values.providers.identity "header" }}
+
+*** WARNING ***
+providers.identity=header trusts an X-User-Groups request header supplied
+by the caller — dev/demo only (spec section 6 auth contract: groups MUST
+come from a verified OIDC token in production). Set providers.identity=oidc
+and configure OIDC_ISSUER/OIDC_AUDIENCE before exposing this outside a
+trusted demo network.
+{{- end }}
+{{- if eq .Values.providers.inference "template" }}
+
+NOTE: providers.inference=template is the fully-offline extractive stub —
+fine for smoke-testing this chart, not for serving real users.
+{{- end }}
+
+Domain registry: mounted from ConfigMap "{{ .Values.domainsConfigMapName }}"
+at /app/config/domains. This chart does NOT manage that ConfigMap — create
+or update it out-of-band (GitOps, or manually):
+  kubectl create configmap {{ .Values.domainsConfigMapName }} \
+    --from-file=config/domains -n {{ .Release.Namespace }}
+
+Secrets: mounted from Secret "{{ .Values.existingSecretName }}" via envFrom.
+This chart does NOT create that Secret — populate it via your vault
+integration (External Secrets Operator, Sealed Secrets, a cloud CSI driver).
+
+Check status:
+  kubectl get pods -l app.kubernetes.io/instance={{ .Release.Name }} -n {{ .Release.Namespace }}
+
+Port-forward for a local check:
+  kubectl port-forward svc/{{ include "cortexiq.fullname" . }} 8100:{{ .Values.service.port }} -n {{ .Release.Namespace }}
+  curl localhost:8100/health

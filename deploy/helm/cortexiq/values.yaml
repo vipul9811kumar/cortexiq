@@ -1,0 +1,109 @@
+# CortexIQ Enterprise — Helm values.
+#
+# This chart exists to prove the production deployment path (spec section
+# 9): Kubernetes via Helm, provider selection by env var, secrets from a
+# vault, domains onboarded via config not code. It is NOT what the demo
+# runs day to day — see docker-compose.enterprise.yml for that.
+
+# --------------------------------------------------------------------------
+# Replicas & scale
+# --------------------------------------------------------------------------
+# Spec targets "2+ replicas, autoscaling" (section 9) — but that's only
+# correct once providers.vectorStore is a real NETWORKED store (pgvector /
+# qdrant / milvus). The default below (chroma) is a local-disk store: with
+# replicaCount > 1, each pod would get its own PVC and its own DIVERGENT
+# vector store, silently corrupting retrieval consistency, not just
+# "not scaling." Bump replicaCount / enable autoscaling only after switching
+# providers.vectorStore off chroma. NOTES.txt warns about this at install
+# time based on whatever values you actually pass.
+replicaCount: 1
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+
+image:
+  repository: cortexiq-enterprise
+  tag: latest
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8100
+
+ingress:
+  enabled: false
+  className: ""
+  host: cortexiq.example.internal
+  tls: false
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+
+# --------------------------------------------------------------------------
+# Cloud-neutral provider selection (spec section 4) — this is the ONLY
+# section that changes when moving to a new cloud or a new customer's
+# environment. Every option here has a matching class in
+# src/cortexiq/providers.py; swapping is a values.yaml change, not a code
+# change.
+# --------------------------------------------------------------------------
+providers:
+  embedder: sentence-transformers   # hashed | sentence-transformers | azure-foundry | bedrock | vertex
+  vectorStore: chroma               # in-memory | chroma | pgvector | qdrant | milvus
+  inference: vllm                   # template | groq | vllm | azure-openai | bedrock | vertex
+  identity: oidc                    # header | oidc — MUST be oidc outside a trusted demo network (spec section 6)
+
+# Non-secret config passed through as plain env vars. Provider-specific
+# knobs (VLLM_BASE_URL, OIDC_ISSUER, ...) live here; anything sensitive
+# belongs in existingSecretName below, never here.
+env:
+  EMBED_MODEL: all-MiniLM-L6-v2
+  CHROMA_PATH: /app/data/chroma
+  VLLM_BASE_URL: "http://vllm.inference.svc.cluster.local:8000/v1"
+  VLLM_MODEL: meta-llama/Meta-Llama-3.1-8B-Instruct
+  OIDC_ISSUER: "https://login.microsoftonline.com/<tenant-id>/v2.0"
+  OIDC_AUDIENCE: "<app-registration-client-id>"
+  AUDIT_VIEWER_GROUPS: leadership
+  RERANKER_PROVIDER: cross-encoder
+
+# This chart never creates a Secret itself (spec NFR: "secrets in a managed
+# vault; least privilege"). Point this at a Secret created by your vault
+# integration (External Secrets Operator, Sealed Secrets, cloud-native CSI
+# driver, ...) holding whichever of GROQ_API_KEY / AZURE_OPENAI_KEY /
+# OIDC client secret / etc. the chosen providers need.
+existingSecretName: cortexiq-secrets
+
+# Domain registry (config/domains/*.yaml) is mounted from an existing
+# ConfigMap, NOT baked into this chart — onboarding a department (Appendix
+# B: "add any function") should be a GitOps change to that ConfigMap, not a
+# Helm chart edit or an image rebuild. Create it with:
+#   kubectl create configmap cortexiq-domains --from-file=config/domains -n <namespace>
+domainsConfigMapName: cortexiq-domains
+
+persistence:
+  enabled: true
+  size: 10Gi
+  storageClassName: ""   # empty = cluster default
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+serviceAccount:
+  create: true
+  # e.g. eks.amazonaws.com/role-arn for IRSA, or the Workload Identity
+  # annotation on GKE — how a pod gets cloud-native creds instead of static keys.
+  annotations: {}
+
+serviceMonitor:
+  enabled: false   # requires the Prometheus Operator CRDs installed in-cluster
+  interval: 30s

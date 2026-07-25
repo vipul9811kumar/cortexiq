@@ -1,0 +1,46 @@
+# Labelled eval set (spec section 8, L5) — recall@k against these questions
+# gates CI. Answers are grounded in docs/inference_concepts.md and
+# docs/vllm_overview.md, ingested into the "engineering" domain for the
+# eval run (tests/test_evals.py). Add cases here as real domains onboard;
+# each case should have an answer that's unambiguously attributable to one
+# source document.
+
+- question: "What is the KV cache and why does it avoid recomputing key and value vectors?"
+  domain: engineering
+  expected_source: inference_concepts.md
+
+- question: "What does TTFT measure in an inference server?"
+  domain: engineering
+  expected_source: inference_concepts.md
+
+- question: "What is AWQ quantization?"
+  domain: engineering
+  expected_source: inference_concepts.md
+
+- question: "What is the rule of thumb for estimating FP16 VRAM from model parameter count?"
+  domain: engineering
+  expected_source: inference_concepts.md
+
+- question: "What does the retrieve step of a RAG pipeline do?"
+  domain: engineering
+  expected_source: inference_concepts.md
+
+- question: "What memory management technique does vLLM use, inspired by OS virtual memory paging?"
+  domain: engineering
+  expected_source: vllm_overview.md
+
+- question: "Where was vLLM created?"
+  domain: engineering
+  expected_source: vllm_overview.md
+
+- question: "What lets an application switch from OpenAI to vLLM by changing one line?"
+  domain: engineering
+  expected_source: vllm_overview.md
+
+- question: "What is prefix caching in vLLM?"
+  domain: engineering
+  expected_source: vllm_overview.md
+
+- question: "When should you NOT use vLLM according to the guide?"
+  domain: engineering
+  expected_source: vllm_overview.md

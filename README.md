@@ -16,7 +16,31 @@ Built as both a learning vehicle for LLM inference serving and a demonstrable en
 
 ---
 
-## What it does
+## CortexIQ Enterprise (`src/cortexiq/`)
+
+The production-track build — a governed, multi-department RAG platform with domain-level ACL,
+PII redaction, an audit trail, hybrid retrieval, a connector SDK, and a Kubernetes deployment path.
+It's a separate, parallel build from the learning-phase app below (different package, different
+entrypoint, different frontend).
+
+```bash
+make install-dev
+make serve-enterprise         # http://localhost:8100 — boots fully offline, no API key needed
+make demo-seed                # pre-load demo content (in a second terminal)
+```
+
+**Stakeholder demo:** [docs/demo-runbook.md](docs/demo-runbook.md) is the full script — identities,
+talking points, and what to click, beat by beat.
+
+**Everything else:**
+- `make test` / `make lint` — 75+ tests, all offline, gate CI (`.github/workflows/ci.yml`)
+- `make serve-enterprise-docker` — the containerized demo stack (app + Prometheus + Grafana)
+- `make helm-lint` — validates `deploy/helm/cortexiq`, the production deployment path
+- `config/domains/*.yaml` — the department registry; copying `_blueprint.yaml` onboards a new one, no code change
+
+---
+
+## What it does (learning-phase app, `src/`)
 
 Point CortexIQ at your internal documentation (Confluence exports, Markdown wikis, PDFs) and your team can ask questions and get answers grounded in those documents, with citations showing exactly which source was used.
 

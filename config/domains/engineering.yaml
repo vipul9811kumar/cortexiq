@@ -1,0 +1,14 @@
+name: engineering
+owner_group: eng-team
+description: Engineering documentation — inference serving internals, architecture notes.
+
+acl:
+  - eng-team
+  - leadership
+
+sensitivity: internal
+
+sources:
+  - type: upload
+
+tenant_id: default

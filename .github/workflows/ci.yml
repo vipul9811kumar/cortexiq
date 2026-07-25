@@ -1,0 +1,36 @@
+name: CI
+
+# Quality gate (spec section 8): L0 lint, L1-L3 unit/integration/contract
+# tests, and the L5 RAG evals — including the ACL regression suite the spec
+# calls non-negotiable and the recall@k threshold. Everything here runs
+# entirely offline (hashed embedder + in-memory store + template inference)
+# so it never depends on an API key or network access to gate a merge.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Lint (L0)
+        run: ruff check src/cortexiq tests
+
+      - name: Test suite (L1-L3, L5 eval gate, ACL regression)
+        env:
+          EMBEDDER_PROVIDER: hashed
+          VECTOR_STORE_PROVIDER: in-memory
+          INFERENCE_PROVIDER: template
+          IDENTITY_PROVIDER: header
+        run: pytest tests/ -v

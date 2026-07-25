@@ -1,0 +1,14 @@
+name: hr
+owner_group: hr-team
+description: HR policies and employee handbook content.
+
+acl:
+  - hr-team
+  - leadership
+
+sensitivity: confidential
+
+sources:
+  - type: upload
+
+tenant_id: default

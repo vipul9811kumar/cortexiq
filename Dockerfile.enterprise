@@ -1,0 +1,27 @@
+FROM python:3.12-slim
+
+WORKDIR /app
+
+# Install dependencies first (layer cached separately from code)
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Pre-download the default local embedding model so container startup is
+# fast — skip if EMBEDDER_PROVIDER is overridden to something else at runtime.
+RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
+
+# Application code — src/ingest.py, src/rag.py etc. are the learning-phase
+# app (Dockerfile / docker-compose.yml target that); src/cortexiq/ is the
+# enterprise build this image runs.
+COPY src/ ./src/
+COPY frontend/ ./frontend/
+COPY config/ ./config/
+COPY docs/ ./docs/
+
+ENV PORT=8100
+EXPOSE 8100
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:${PORT}/health', timeout=3)" || exit 1
+
+CMD ["sh", "-c", "uvicorn src.cortexiq.app:app --host 0.0.0.0 --port ${PORT}"]

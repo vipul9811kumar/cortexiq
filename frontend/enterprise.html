@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CortexIQ Enterprise</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f1117; --panel: #0d1117; --border: #1e293b; --border-light: #334155;
+    --text: #e2e8f0; --text-dim: #94a3b8; --text-faint: #64748b;
+    --accent: #6366f1; --accent-hover: #4f46e5;
+    --green: #4ade80; --green-bg: #0f2a1a; --green-border: #166534;
+    --amber: #fbbf24; --amber-bg: #2a1f0f; --amber-border: #92600a;
+    --red: #f87171; --red-bg: #2a0f0f; --red-border: #7f1d1d;
+    --blue: #60a5fa; --blue-bg: #0f1c2a; --blue-border: #1e4a7f;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg); color: var(--text); height: 100vh; display: flex; overflow: hidden;
+  }
+
+  /* ---------- Sidebar ---------- */
+  #sidebar {
+    width: 280px; flex-shrink: 0; background: var(--panel); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow-y: auto;
+  }
+  .sidebar-section { padding: 16px; border-bottom: 1px solid var(--border); }
+  .sidebar-title {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-faint);
+    margin-bottom: 10px; font-weight: 600;
+  }
+  #brand { padding: 18px 16px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); }
+  #brand .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); flex-shrink: 0; }
+  #brand .dot.ok { background: var(--green); }
+  #brand h1 { font-size: 16px; font-weight: 700; color: #f8fafc; }
+  #brand small { display: block; font-size: 11px; color: var(--text-faint); margin-top: 1px; }
+
+  select#identity-select {
+    width: 100%; background: #1e293b; color: var(--text); border: 1px solid var(--border-light);
+    padding: 8px 10px; border-radius: 6px; font-size: 13px; cursor: pointer;
+  }
+  #identity-groups { font-size: 11px; color: var(--text-faint); margin-top: 6px; }
+
+  .domain-item {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 6px;
+    cursor: pointer; font-size: 13px; margin-bottom: 3px; border: 1px solid transparent;
+  }
+  .domain-item:hover { background: #161b26; }
+  .domain-item.active { background: #1e2436; border-color: var(--accent); }
+  .domain-item.locked { opacity: 0.45; cursor: not-allowed; }
+  .access-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: var(--green); }
+  .domain-item.locked .access-dot { background: var(--text-faint); }
+  .domain-name { flex: 1; }
+  .sens-badge {
+    font-size: 9px; padding: 1px 6px; border-radius: 8px; text-transform: uppercase; letter-spacing: 0.03em;
+  }
+  .sens-badge.internal { background: var(--blue-bg); color: var(--blue); border: 1px solid var(--blue-border); }
+  .sens-badge.confidential { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-border); }
+  .sens-badge.restricted { background: var(--red-bg); color: var(--red); border: 1px solid var(--red-border); }
+  .sens-badge.public { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-border); }
+
+  .ops-item {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 6px;
+    cursor: pointer; font-size: 13px; margin-bottom: 3px; color: var(--text-dim);
+  }
+  .ops-item:hover { background: #161b26; color: var(--text); }
+  .ops-item.active { background: #1e2436; color: var(--text); border: 1px solid var(--accent); }
+  #ops-section.disabled { opacity: 0.4; }
+  #ops-section.disabled .ops-item { cursor: not-allowed; pointer-events: none; }
+  #ops-hint { font-size: 11px; color: var(--text-faint); margin-top: 4px; }
+
+  #provider-info { font-size: 11px; color: var(--text-faint); line-height: 1.6; }
+  #provider-info b { color: var(--text-dim); }
+
+  /* ---------- Main ---------- */
+  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #main-header {
+    padding: 14px 24px; border-bottom: 1px solid var(--border); display: flex; align-items: center;
+    justify-content: space-between; gap: 12px;
+  }
+  #main-header h2 { font-size: 15px; font-weight: 600; }
+  #main-header .desc { font-size: 12px; color: var(--text-faint); margin-top: 2px; }
+  #source-controls { display: flex; align-items: center; gap: 8px; }
+  .btn {
+    background: #1e293b; color: var(--text-dim); border: 1px solid var(--border-light); padding: 7px 14px;
+    border-radius: 6px; font-size: 13px; cursor: pointer; transition: all 0.15s;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--text); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn.primary { background: var(--accent); color: white; border-color: var(--accent); }
+  .btn.primary:hover { background: var(--accent-hover); }
+  input[type=file] { display: none; }
+
+  /* Chat view */
+  #chat-view { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  #messages { flex: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 18px; }
+  .msg { max-width: 760px; width: 100%; }
+  .msg.user { align-self: flex-end; }
+  .msg.assistant { align-self: flex-start; }
+  .bubble { padding: 12px 16px; border-radius: 10px; font-size: 14.5px; line-height: 1.6; white-space: pre-wrap; }
+  .user .bubble { background: #1e3a5f; color: #bfdbfe; }
+  .assistant .bubble { background: #1e293b; color: var(--text); }
+  .bubble.error { background: var(--red-bg); color: var(--red); border: 1px solid var(--red-border); }
+  .citations { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .citation-chip {
+    font-size: 11px; background: var(--green-bg); color: var(--green); border: 1px solid var(--green-border);
+    padding: 2px 8px; border-radius: 12px; text-decoration: none; cursor: default;
+  }
+  .feedback-row { margin-top: 8px; display: flex; align-items: center; gap: 8px; }
+  .fb-btn {
+    background: none; border: 1px solid var(--border-light); color: var(--text-faint); border-radius: 6px;
+    padding: 3px 9px; font-size: 13px; cursor: pointer;
+  }
+  .fb-btn:hover { border-color: var(--accent); color: var(--text); }
+  .fb-btn.picked { border-color: var(--green); color: var(--green); }
+  .fb-note { font-size: 11px; color: var(--text-faint); }
+
+  .empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text-faint); gap: 8px; }
+  .empty-state h2 { font-size: 19px; color: var(--text-dim); }
+  .empty-state p { font-size: 13px; max-width: 380px; text-align: center; }
+
+  .input-area { padding: 16px 24px; border-top: 1px solid var(--border); display: flex; gap: 10px; }
+  #question {
+    flex: 1; background: #1e293b; border: 1px solid var(--border-light); color: #f1f5f9;
+    padding: 12px 16px; border-radius: 8px; font-size: 14.5px; outline: none; resize: none; height: 50px;
+  }
+  #question:focus { border-color: var(--accent); }
+
+  /* Ops tables */
+  #ops-view { flex: 1; overflow-y: auto; padding: 24px; display: none; }
+  #ops-view table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  #ops-view th { text-align: left; padding: 8px 10px; color: var(--text-faint); font-weight: 600; border-bottom: 1px solid var(--border); font-size: 11px; text-transform: uppercase; }
+  #ops-view td { padding: 8px 10px; border-bottom: 1px solid #161b26; vertical-align: top; }
+  #ops-view tr:hover td { background: #12161f; }
+  .pill { font-size: 10px; padding: 1px 7px; border-radius: 8px; }
+  .pill.allowed { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-border); }
+  .pill.blocked { background: var(--red-bg); color: var(--red); border: 1px solid var(--red-border); }
+  #ops-empty { color: var(--text-faint); font-size: 13px; padding: 40px 0; text-align: center; }
+
+  .connector-note {
+    background: var(--amber-bg); border: 1px solid var(--amber-border); color: var(--amber);
+    padding: 10px 14px; border-radius: 8px; font-size: 12.5px; margin: 0 24px 16px; line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+
+<div id="sidebar">
+  <div id="brand">
+    <div class="dot" id="status-dot"></div>
+    <div>
+      <h1>CortexIQ Enterprise</h1>
+      <small id="header-status">connecting…</small>
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-title">Signed in as</div>
+    <select id="identity-select"></select>
+    <div id="identity-groups"></div>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-title">Departments</div>
+    <div id="domain-list"></div>
+  </div>
+
+  <div class="sidebar-section" id="ops-section">
+    <div class="sidebar-title">Governance &amp; Ops</div>
+    <div class="ops-item" data-view="audit">📋 Audit log</div>
+    <div class="ops-item" data-view="finops">💰 FinOps</div>
+    <div class="ops-item" data-view="feedback">💬 Feedback queue</div>
+    <div id="ops-hint"></div>
+  </div>
+
+  <div class="sidebar-section" style="margin-top: auto; border-bottom: none;">
+    <div class="sidebar-title">Active providers</div>
+    <div id="provider-info">loading…</div>
+  </div>
+</div>
+
+<div id="main">
+  <div id="main-header">
+    <div>
+      <h2 id="scope-title">All visible departments</h2>
+      <div class="desc" id="scope-desc">Ask a question — retrieval fans out across every department you can see.</div>
+    </div>
+    <div id="source-controls"></div>
+  </div>
+
+  <div id="chat-view">
+    <div id="messages">
+      <div class="empty-state" id="empty">
+        <h2>Ask CortexIQ</h2>
+        <p>Pick a department on the left (or leave it unscoped to search everything you're entitled to), then ask a question below.</p>
+      </div>
+    </div>
+    <div class="input-area">
+      <textarea id="question" placeholder="Ask a question…" rows="1"></textarea>
+      <button class="btn primary" id="send-btn">Send</button>
+    </div>
+  </div>
+
+  <div id="ops-view"></div>
+</div>
+
+<script>
+const IDENTITIES = [
+  { id: "alice", label: "Alice — Engineering", groups: "eng-team" },
+  { id: "bob",   label: "Bob — HR",            groups: "hr-team" },
+  { id: "carol", label: "Carol — Legal",        groups: "legal-team" },
+  { id: "priya", label: "Priya — Leadership",   groups: "leadership" },
+];
+
+let identity = IDENTITIES[0];
+let domains = [];
+let currentDomain = null;   // null = unscoped ("all visible")
+let currentView = "chat";   // chat | audit | finops | feedback
+
+function authHeaders(extra) {
+  return Object.assign({ "X-User-Id": identity.id, "X-User-Groups": identity.groups }, extra || {});
+}
+function myGroups() { return identity.groups.split(",").map(g => g.trim()); }
+function canAccess(domain) { return domain.acl.some(g => myGroups().includes(g)); }
+function canIngest(domain) { return myGroups().includes(domain.owner_group); }
+
+// ---------- Identity ----------
+function renderIdentitySelect() {
+  const sel = document.getElementById("identity-select");
+  sel.innerHTML = IDENTITIES.map(i => `<option value="${i.id}">${i.label}</option>`).join("");
+  sel.value = identity.id;
+  document.getElementById("identity-groups").textContent = `groups: ${identity.groups}`;
+}
+document.getElementById("identity-select").addEventListener("change", (e) => {
+  identity = IDENTITIES.find(i => i.id === e.target.value);
+  renderIdentitySelect();
+  renderDomainList();
+  renderOpsGate();
+  resetMessages(); // a chat transcript from the previous identity is misleading, not just stale
+  if (["audit", "finops", "feedback"].includes(currentView)) loadOpsView(currentView);
+});
+
+function resetMessages() {
+  document.getElementById("messages").innerHTML = `
+    <div class="empty-state" id="empty">
+      <h2>Ask CortexIQ</h2>
+      <p>Pick a department on the left (or leave it unscoped to search everything you're entitled to), then ask a question below.</p>
+    </div>`;
+}
+
+// ---------- Domains ----------
+async function loadDomains() {
+  const r = await fetch("/domains");
+  const d = await r.json();
+  domains = d.domains;
+  renderDomainList();
+}
+
+function renderDomainList() {
+  const list = document.getElementById("domain-list");
+  const allItem = `
+    <div class="domain-item ${currentDomain === null ? "active" : ""}" data-domain="">
+      <span class="access-dot"></span><span class="domain-name">All visible</span>
+    </div>`;
+  const items = domains.map(d => {
+    const ok = canAccess(d);
+    return `
+      <div class="domain-item ${!ok ? "locked" : ""} ${currentDomain === d.name ? "active" : ""}" data-domain="${d.name}">
+        <span class="access-dot"></span>
+        <span class="domain-name">${d.name}</span>
+        <span class="sens-badge ${d.sensitivity}">${d.sensitivity}</span>
+      </div>`;
+  }).join("");
+  list.innerHTML = allItem + items;
+  list.querySelectorAll(".domain-item").forEach(el => {
+    el.addEventListener("click", () => {
+      const name = el.dataset.domain;
+      const domain = domains.find(d => d.name === name);
+      if (domain && !canAccess(domain)) return; // locked — ignore click
+      selectDomain(name || null);
+    });
+  });
+}
+
+function selectDomain(name) {
+  currentDomain = name;
+  currentView = "chat";
+  document.getElementById("ops-view").style.display = "none";
+  document.getElementById("chat-view").style.display = "flex";
+  document.querySelectorAll(".ops-item").forEach(el => el.classList.remove("active"));
+  renderDomainList();
+  renderHeader();
+  resetMessages();
+}
+
+function renderHeader() {
+  const title = document.getElementById("scope-title");
+  const desc = document.getElementById("scope-desc");
+  const controls = document.getElementById("source-controls");
+  controls.innerHTML = "";
+
+  if (!currentDomain) {
+    title.textContent = "All visible departments";
+    desc.textContent = "Ask a question — retrieval fans out across every department you can see.";
+    return;
+  }
+  const domain = domains.find(d => d.name === currentDomain);
+  title.textContent = domain.name;
+  desc.textContent = domain.description || "";
+
+  if (domain.sources.includes("upload") && canIngest(domain)) {
+    controls.innerHTML = `<label class="btn" for="upload-input">+ Upload docs</label>
+      <input type="file" id="upload-input" multiple accept=".md,.txt,.pdf" />`;
+    document.getElementById("upload-input").addEventListener("change", handleUpload);
+  } else if (!domain.sources.includes("upload") && canIngest(domain)) {
+    controls.innerHTML = `<button class="btn" id="sync-btn">↻ Sync from ${domain.sources[0]}</button>`;
+    document.getElementById("sync-btn").addEventListener("click", () => syncDomain(domain));
+  }
+}
+
+// ---------- Ingest (upload connector) ----------
+async function handleUpload(e) {
+  const files = e.target.files;
+  if (!files.length) return;
+  const form = new FormData();
+  form.append("domain", currentDomain);
+  for (const f of files) form.append("files", f);
+  const btn = document.querySelector('label[for="upload-input"]');
+  const original = btn.textContent;
+  btn.textContent = "Uploading…";
+  try {
+    const r = await fetch("/ingest", { method: "POST", headers: authHeaders(), body: form });
+    const d = await r.json();
+    if (!r.ok) { alert(`Ingest failed: ${d.detail}`); return; }
+    const chunks = d.ingested.reduce((s, x) => s + x.chunks, 0);
+    const redacted = d.ingested.reduce((s, x) => s + (x.chunks_with_pii_redacted || 0), 0);
+    btn.textContent = original;
+    alert(`Ingested ${chunks} chunks from ${d.ingested.length} file(s).` + (redacted ? ` ${redacted} chunk(s) had PII redacted.` : ""));
+    loadProviderInfo();
+  } catch (err) {
+    btn.textContent = original;
+    alert("Upload failed: " + err.message);
+  }
+}
+
+// ---------- Ingest (non-upload connectors) ----------
+async function syncDomain(domain) {
+  const btn = document.getElementById("sync-btn");
+  btn.disabled = true;
+  btn.textContent = "Syncing…";
+  try {
+    const r = await fetch(`/ingest/${domain.name}/sync`, { method: "POST", headers: authHeaders() });
+    const d = await r.json();
+    if (!r.ok) {
+      showConnectorNote(`${domain.sources[0]} connector not yet implemented (HTTP ${r.status}): ${d.detail}`);
+    } else {
+      showConnectorNote(`Synced ${domain.name} from ${domain.sources[0]}.`);
+    }
+  } catch (err) {
+    showConnectorNote("Sync failed: " + err.message);
+  }
+  btn.disabled = false;
+  btn.textContent = `↻ Sync from ${domain.sources[0]}`;
+}
+
+function showConnectorNote(text) {
+  document.querySelector(".connector-note")?.remove();
+  const note = document.createElement("div");
+  note.className = "connector-note";
+  note.textContent = text;
+  document.getElementById("messages").prepend(note);
+}
+
+// ---------- Chat ----------
+function addMessage(role, text) {
+  document.getElementById("empty")?.remove();
+  const div = document.createElement("div");
+  div.className = `msg ${role}`;
+  const bubble = document.createElement("div");
+  bubble.className = "bubble";
+  bubble.textContent = text;
+  div.appendChild(bubble);
+  document.getElementById("messages").appendChild(div);
+  div.scrollIntoView({ behavior: "smooth" });
+  return { div, bubble };
+}
+
+function renderCitations(container, citations) {
+  if (!citations?.length) return;
+  const wrap = document.createElement("div");
+  wrap.className = "citations";
+  citations.forEach(c => {
+    const chip = document.createElement("span");
+    chip.className = "citation-chip";
+    chip.textContent = `${c.domain}/${c.source}`;
+    chip.title = c.deep_link || "";
+    wrap.appendChild(chip);
+  });
+  container.appendChild(wrap);
+}
+
+function renderFeedbackRow(container, question, domain) {
+  const row = document.createElement("div");
+  row.className = "feedback-row";
+  const up = document.createElement("button");
+  up.className = "fb-btn"; up.textContent = "👍";
+  const down = document.createElement("button");
+  down.className = "fb-btn"; down.textContent = "👎";
+  const note = document.createElement("span");
+  note.className = "fb-note";
+
+  async function pick(rating, el) {
+    up.disabled = down.disabled = true;
+    el.classList.add("picked");
+    try {
+      await fetch("/feedback", {
+        method: "POST", headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ question, domain: domain || "", rating }),
+      });
+      note.textContent = "Thanks — recorded.";
+    } catch { note.textContent = "Failed to record feedback."; }
+  }
+  up.addEventListener("click", () => pick("up", up));
+  down.addEventListener("click", () => pick("down", down));
+  row.append(up, down, note);
+  container.appendChild(row);
+}
+
+async function sendChat() {
+  const input = document.getElementById("question");
+  const q = input.value.trim();
+  if (!q) return;
+  input.value = "";
+  document.getElementById("send-btn").disabled = true;
+
+  addMessage("user", q);
+  const { div, bubble } = addMessage("assistant", "");
+
+  try {
+    const r = await fetch("/chat", {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ question: q, domain: currentDomain || undefined }),
+    });
+
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({}));
+      bubble.classList.add("error");
+      bubble.textContent = err.detail || `Request failed (HTTP ${r.status})`;
+      document.getElementById("send-btn").disabled = false;
+      return;
+    }
+
+    const reader = r.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let citations = [];
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n\n");
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith("data: ")) continue;
+        const raw = line.slice(6);
+        if (raw === "[DONE]") continue;
+        let payload;
+        try { payload = JSON.parse(raw); } catch { continue; }
+        if (payload.citations) {
+          citations = payload.citations;
+          renderCitations(div, citations);
+        }
+        if (payload.token) {
+          bubble.textContent += payload.token;
+          div.scrollIntoView({ behavior: "smooth" });
+        }
+        if (payload.error) {
+          bubble.classList.add("error");
+          bubble.textContent = payload.error;
+        }
+      }
+    }
+    if (!bubble.classList.contains("error")) renderFeedbackRow(div, q, currentDomain);
+  } catch (err) {
+    bubble.classList.add("error");
+    bubble.textContent = "Error: " + err.message;
+  }
+
+  document.getElementById("send-btn").disabled = false;
+  input.focus();
+}
+document.getElementById("send-btn").addEventListener("click", sendChat);
+document.getElementById("question").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(); }
+});
+
+// ---------- Ops panel (leadership only) ----------
+function renderOpsGate() {
+  const isLeadership = myGroups().includes("leadership");
+  const section = document.getElementById("ops-section");
+  section.classList.toggle("disabled", !isLeadership);
+  document.getElementById("ops-hint").textContent = isLeadership
+    ? "" : "Requires the 'leadership' group.";
+}
+
+document.querySelectorAll(".ops-item").forEach(el => {
+  el.addEventListener("click", () => {
+    if (!myGroups().includes("leadership")) return;
+    document.querySelectorAll(".ops-item").forEach(x => x.classList.remove("active"));
+    el.classList.add("active");
+    document.querySelectorAll(".domain-item").forEach(x => x.classList.remove("active"));
+    loadOpsView(el.dataset.view);
+  });
+});
+
+async function loadOpsView(view) {
+  currentView = view;
+  document.getElementById("chat-view").style.display = "none";
+  const opsView = document.getElementById("ops-view");
+  opsView.style.display = "block";
+  opsView.innerHTML = "<div id='ops-empty'>Loading…</div>";
+
+  const titles = { audit: "Audit log", finops: "FinOps — per-department spend", feedback: "Feedback queue" };
+  document.getElementById("scope-title").textContent = titles[view];
+  document.getElementById("scope-desc").textContent = "";
+  document.getElementById("source-controls").innerHTML = "";
+
+  try {
+    const r = await fetch(`/${view}`, { headers: authHeaders() });
+    const d = await r.json();
+    if (!r.ok) { opsView.innerHTML = `<div id="ops-empty">${d.detail}</div>`; return; }
+
+    if (view === "audit") renderAuditTable(d.entries, opsView);
+    else if (view === "finops") renderFinopsTable(d.domains, opsView);
+    else renderFeedbackTable(d.entries, opsView);
+  } catch (err) {
+    opsView.innerHTML = `<div id="ops-empty">Failed to load: ${err.message}</div>`;
+  }
+}
+
+function renderAuditTable(entries, container) {
+  if (!entries?.length) { container.innerHTML = "<div id='ops-empty'>No audit entries yet.</div>"; return; }
+  container.innerHTML = `<table><thead><tr>
+    <th>Time</th><th>Subject</th><th>Question</th><th>Domains</th><th>Sources</th><th>Egress</th><th>Provider</th>
+  </tr></thead><tbody>${entries.slice().reverse().map(e => `
+    <tr>
+      <td>${new Date(e.timestamp).toLocaleString()}</td>
+      <td>${e.subject}<br><span class="fb-note">${e.groups.join(", ")}</span></td>
+      <td>${e.question}</td>
+      <td>${e.domains_queried.join(", ")}</td>
+      <td>${e.sources.join(", ") || "—"}</td>
+      <td><span class="pill ${e.egress.allowed ? "allowed" : "blocked"}">${e.egress.tier}${e.egress.allowed ? "" : " blocked"}</span></td>
+      <td>${e.inference_provider}</td>
+    </tr>`).join("")}</tbody></table>`;
+}
+
+function renderFinopsTable(rows, container) {
+  if (!rows?.length) { container.innerHTML = "<div id='ops-empty'>No usage recorded yet.</div>"; return; }
+  container.innerHTML = `<table><thead><tr><th>Department</th><th>Queries</th><th>Estimated spend (USD)</th></tr></thead><tbody>${rows.map(r => `
+    <tr><td>${r.domain}</td><td>${r.queries}</td><td>$${r.estimated_cost_usd.toFixed(4)}</td></tr>`).join("")}</tbody></table>`;
+}
+
+function renderFeedbackTable(entries, container) {
+  if (!entries?.length) { container.innerHTML = "<div id='ops-empty'>No feedback submitted yet.</div>"; return; }
+  container.innerHTML = `<table><thead><tr><th>Time</th><th>Subject</th><th>Domain</th><th>Question</th><th>Rating</th><th>Comment</th></tr></thead><tbody>${entries.slice().reverse().map(e => `
+    <tr>
+      <td>${new Date(e.timestamp).toLocaleString()}</td>
+      <td>${e.subject}</td><td>${e.domain || "—"}</td><td>${e.question}</td>
+      <td>${e.rating === "up" ? "👍" : "👎"}</td>
+      <td>${e.comment || "—"}</td>
+    </tr>`).join("")}</tbody></table>`;
+}
+
+// ---------- Health / provider info ----------
+async function loadProviderInfo() {
+  try {
+    const r = await fetch("/health");
+    const d = await r.json();
+    document.getElementById("status-dot").classList.add("ok");
+    document.getElementById("header-status").textContent = `${d.chunks_indexed} chunks indexed · ${d.domains_registered} departments`;
+    document.getElementById("provider-info").innerHTML =
+      `<b>embedder</b> ${d.providers.embedder}<br><b>vector store</b> ${d.providers.vector_store}<br><b>identity</b> ${d.providers.identity}`;
+  } catch {
+    document.getElementById("header-status").textContent = "API offline";
+  }
+}
+
+// ---------- Init ----------
+renderIdentitySelect();
+renderOpsGate();
+loadDomains().then(renderHeader);
+loadProviderInfo();
+</script>
+</body>
+</html>

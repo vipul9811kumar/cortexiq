@@ -1,0 +1,30 @@
+# Copy this file to <function>.yaml to onboard a new business function.
+# No code change required — the registry (src/cortexiq/registry.py) picks up
+# any *.yaml in this directory at startup. Files starting with "_" are
+# templates, not domains, and are skipped.
+#
+# This is the mechanism behind "add any department" — see spec Appendix B.
+
+name: <function-slug>              # e.g. engineering, hr, finance, legal
+owner_group: <owner-group>         # group that may ingest/manage this domain's data
+description: <one-line description of what this domain covers>
+
+# Groups that may READ this domain's chunks at retrieval time.
+# Least-privilege by default: omit this (or leave it just the owner_group)
+# and only the owning department can read its own data. Widen explicitly.
+acl:
+  - <owner-group>
+
+# Default sensitivity label attached to chunks ingested into this domain.
+# One of: public | internal | confidential | restricted
+sensitivity: internal
+
+# Sources this domain ingests from. "upload" is the only connector
+# implemented today (dev file upload via POST /ingest); system connectors
+# (Confluence, SharePoint, Slack, ...) land with the connector SDK.
+sources:
+  - type: upload
+
+# Reserved for the external-product path (spec section 7, Phase 3). Not used
+# for isolation today — every domain is single-tenant until productized.
+tenant_id: default

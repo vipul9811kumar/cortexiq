@@ -1,0 +1,19 @@
+name: legal
+owner_group: legal-team
+description: Legal contracts and policy documents, synced from Confluence.
+
+acl:
+  - legal-team
+  - leadership
+
+sensitivity: confidential
+
+# This domain has NO "upload" source — it's synced via POST /ingest/legal/sync
+# instead of the dev multipart-upload path. Confluence credentials belong in
+# a secrets vault, not here; base_url/space_key are non-secret config.
+sources:
+  - type: confluence
+    base_url: https://ferfier.atlassian.net/wiki
+    space_key: LEGAL
+
+tenant_id: default
